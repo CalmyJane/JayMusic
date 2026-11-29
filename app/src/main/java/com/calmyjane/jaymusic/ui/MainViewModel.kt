@@ -26,6 +26,8 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -88,6 +90,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         player.connect()
+        // A song that cannot be played is reported instead of silently playing another one.
+        viewModelScope.launch {
+            player.state.map { it.error }.distinctUntilChanged().filterNotNull().collect { _messages.tryEmit(it) }
+        }
         // The sort order is persisted: the playback service sorts the queue the same way when
         // shuffle is turned off.
         viewModelScope.launch {

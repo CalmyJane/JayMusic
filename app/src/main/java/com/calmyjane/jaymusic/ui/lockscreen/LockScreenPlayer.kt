@@ -175,7 +175,10 @@ fun LockScreenPlayer(
                 }
             }
             Box(Modifier.fillMaxWidth().height(40.dp), contentAlignment = Alignment.CenterStart) {
-                if (track != null) {
+                val error = state.error
+                if (error != null) {
+                    Text(error, style = MaterialTheme.typography.bodyMedium, color = Color(0xFFFF8A80), maxLines = 2)
+                } else if (track != null) {
                     RatingBar(track.rating, { value -> scope.launch { container.library.setRating(track.path, value) } }, starSize = 26.dp)
                 }
             }

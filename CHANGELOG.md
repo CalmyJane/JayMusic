@@ -83,6 +83,11 @@ All notable changes are documented here. The format follows
   next downloaded song. Streams now wait for the login (up to 15 s) and log in again once when
   the session expired; while connecting, songs are not treated as unavailable; a tapped song that
   really cannot play shows a message instead of starting another one.
+- A tapped song that failed to stream started a chain: the next song was tried, failed as well,
+  and then the player jumped to the next downloaded song, wrapping around to the top of the list,
+  so it was always the same song. Now a picked song is retried once after 1.5 s and then stays
+  stopped with an error message (app and lock screen) instead of another song starting. Automatic
+  skips no longer wrap around to the top of the queue unless repeat all is on.
 - Fast taps on the lock screen player (shuffle, queue) could crash the app: the queue view, drag
   and drop and all player commands now tolerate a queue that is changing at the same moment.
 - Pressing shuffle crashed the app: shuffle no longer rewrites the whole queue, it only sets the

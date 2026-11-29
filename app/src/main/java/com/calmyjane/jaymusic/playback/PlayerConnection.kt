@@ -34,6 +34,8 @@ data class PlayerUiState(
     val queueSize: Int = 0,
     /** Changes whenever the queue or its order changes, so queue views refresh. */
     val queueVersion: Int = 0,
+    /** Why the current song cannot be played, if it failed. */
+    val error: String? = null,
 ) {
     val hasMedia: Boolean get() = currentPath != null
 
@@ -43,7 +45,7 @@ data class PlayerUiState(
         artist == other.artist && album == other.album && artwork === other.artwork &&
         isPlaying == other.isPlaying && isBuffering == other.isBuffering && durationMs == other.durationMs &&
         shuffle == other.shuffle && repeatMode == other.repeatMode && queueSize == other.queueSize &&
-        queueVersion == other.queueVersion
+        queueVersion == other.queueVersion && error == other.error
 
     override fun hashCode(): Int = currentPath.hashCode() * 31 + isPlaying.hashCode()
 }
@@ -123,6 +125,10 @@ class PlayerConnection(
             repeatMode = player.repeatMode,
             queueSize = player.mediaItemCount,
             queueVersion = queueVersion,
+            error = player.playerError?.let { e ->
+                val name = (metadata.title ?: item?.mediaMetadata?.title)?.toString().orEmpty()
+                "Could not play \"$name\" (${e.errorCodeName.removePrefix("ERROR_CODE_").lowercase().replace('_', ' ')})"
+            },
         )
     }
 

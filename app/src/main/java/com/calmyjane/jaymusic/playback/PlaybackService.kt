@@ -570,25 +570,28 @@ class PlaybackService : MediaSessionService() {
                 CrashLog.note("Playback error for ${describe(path)} (${error.errorCodeName}); giving up")
                 return // Give up; the user can pick something else.
             }
-            // A song the user picked is tried once more before anything else happens, and then
-            // only the song right after it is tried: never jump far away from the user's choice.
+            // A song the user picked is tried once more after a moment. If it fails again,
+            // playback stops on it (the app shows the error): another song is never started in
+            // its place, which looked like the tap had picked a random song.
             if (path != null && path == pickedPath) {
                 if (retriedPath != path) {
                     retriedPath = path
                     CrashLog.note("Playback error for picked ${describe(path)} (${error.errorCodeName}); retrying")
-                    player.prepare()
-                    player.play()
+                    scope.launch {
+                        delay(RETRY_DELAY_MS)
+                        if (player.currentMediaItem?.mediaId == path && player.playerError != null) {
+                            player.prepare()
+                            player.play()
+                        }
+                    }
                     return
                 }
-                val next = nextIndex { true }
-                CrashLog.note("Playback error for picked ${describe(path)} (${error.errorCodeName}) again; next song")
-                if (next != null) {
-                    player.seekTo(next, 0)
-                    player.prepare()
-                    player.play()
-                }
+                consecutiveErrors = 0
+                CrashLog.note("Playback error for picked ${describe(path)} (${error.errorCodeName}) again; stopped on it")
                 return
             }
+            // Songs that came up by themselves: continue with a downloaded song further down the
+            // queue (only wrapping around to the top with repeat all), else the next song.
             val next = nextIndex { container.mediaCache.isComplete(it) }
                 ?: if (container.connection.mayStream) nextIndex { true } else null
             CrashLog.note("Playback error for ${describe(path)} (${error.errorCodeName}); skipping to ${next?.let { describe(player.getMediaItemAt(it).mediaId) }}")
@@ -640,13 +643,15 @@ class PlaybackService : MediaSessionService() {
     private fun describe(path: String?): String = path?.substringAfterLast('/') ?: "nothing"
 
     /** Next queue index (following shuffle order) whose song satisfies [accept]. */
-    private fun nextIndex(accept: (String) -> Boolean): Int? {
+    /** Wraps around to the top of the queue only with repeat all. */
+    private fun nextIndex(wrap: Boolean = player.repeatMode == Player.REPEAT_MODE_ALL, accept: (String) -> Boolean): Int? {
         val timeline = player.currentTimeline
         if (timeline.isEmpty) return null
         val start = player.currentMediaItemIndex
         var index = start
+        val repeat = if (wrap) Player.REPEAT_MODE_ALL else Player.REPEAT_MODE_OFF
         repeat(timeline.windowCount) {
-            index = timeline.getNextWindowIndex(index, Player.REPEAT_MODE_ALL, player.shuffleModeEnabled)
+            index = timeline.getNextWindowIndex(index, repeat, player.shuffleModeEnabled)
             if (index == C.INDEX_UNSET || index == start) return null
             if (accept(player.getMediaItemAt(index).mediaId)) return index
         }
@@ -823,6 +828,7 @@ class PlaybackService : MediaSessionService() {
         const val EXTRA_AFTER = "after"
 
         private const val STALL_TIMEOUT_MS = 8_000L
+        private const val RETRY_DELAY_MS = 1_500L
         private const val PREFETCH_DEBOUNCE_MS = 700L
         private const val TICK_MS = 5_000L
         private const val PLAY_COUNT_THRESHOLD_MS = 30_000L
