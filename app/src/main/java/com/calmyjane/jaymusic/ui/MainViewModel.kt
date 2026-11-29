@@ -220,6 +220,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             is PlayResult.StartedOffline ->
                 _messages.tryEmit("Offline: playing downloaded songs only (${result.skipped} not on phone)")
             PlayResult.NothingAvailable -> _messages.tryEmit("Offline and none of these songs are downloaded")
+            is PlayResult.NotAvailable -> _messages.tryEmit("Offline: \"${result.title}\" is not on the phone")
         }
     }
 

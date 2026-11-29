@@ -64,6 +64,33 @@ class ServerConnection(
 
     val isOnline: Boolean get() = _state.value is State.Online
 
+    /**
+     * Songs that are not on the phone can (probably) be streamed: online, or still connecting
+     * (e.g. right after the app or the network woke up, or while the session is renewed).
+     * Streams wait for the connection, see [blockingSession].
+     */
+    val mayStream: Boolean get() = _state.value.let { it is State.Online || it is State.Connecting }
+
+    /**
+     * Current session, or waits up to [timeoutMs] for one (login or renewal in progress).
+     * Blocking: for the player's loading thread only.
+     */
+    fun blockingSession(timeoutMs: Long): Session? {
+        session?.let { return it }
+        connect()
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            Thread.sleep(150)
+            session?.let { return it }
+            when (_state.value) {
+                State.NotConfigured, State.NeedsOtp, is State.LoginFailed -> return null
+                is State.Offline -> if (!hasNetwork()) return null
+                else -> Unit
+            }
+        }
+        return null
+    }
+
     @Volatile
     private var session: Session? = null
     private var connectJob: Job? = null
@@ -150,12 +177,14 @@ class ServerConnection(
         }
     }
 
+    @Synchronized
     fun connect(force: Boolean = false) {
         if (!force && (session != null || connectJob?.isActive == true)) return
         connectJob?.cancel()
         connectJob = scope.launch { connectLoop(otpCode = null) }
     }
 
+    @Synchronized
     fun connectWithOtp(code: String) {
         connectJob?.cancel()
         connectJob = scope.launch { connectLoop(otpCode = code) }

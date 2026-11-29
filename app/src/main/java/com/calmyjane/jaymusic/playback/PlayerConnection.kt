@@ -53,6 +53,8 @@ sealed interface PlayResult {
     data object Started : PlayResult
     data class StartedOffline(val skipped: Int) : PlayResult
     data object NothingAvailable : PlayResult
+    /** The song that was tapped is not on the phone and the NAS is not reachable. */
+    data class NotAvailable(val title: String) : PlayResult
 }
 
 /**
@@ -135,7 +137,7 @@ class PlayerConnection(
      */
     fun play(tracks: List<TrackEntity>, startIndex: Int = 0): PlayResult {
         if (tracks.isEmpty()) return PlayResult.NothingAvailable
-        val (playable, skipped) = if (connection.isOnline) {
+        val (playable, skipped) = if (connection.mayStream) {
             tracks to 0
         } else {
             val available = tracks.filter { cache.isComplete(it.path) }
@@ -143,12 +145,18 @@ class PlayerConnection(
         }
         if (playable.isEmpty()) return PlayResult.NothingAvailable
         val start = tracks.getOrNull(startIndex)
-        val index = if (start == null) playable.indices.random() else playable.indexOfFirst { it.path == start.path }.coerceAtLeast(0)
+        val index = if (start == null) playable.indices.random() else playable.indexOfFirst { it.path == start.path }
+        // Never start a different song than the one that was tapped.
+        if (index < 0) return PlayResult.NotAvailable(start?.title.orEmpty())
+        val startPath = playable[index].path
         val items = playable.map(MediaItems::from)
         withController { c ->
             c.setMediaItems(items, index, 0)
             // Lets the service remember the list order and shuffle it if shuffle is on.
-            c.sendCustomCommand(SessionCommand(PlaybackService.CMD_NEW_LIST, Bundle.EMPTY), Bundle.EMPTY)
+            c.sendCustomCommand(
+                SessionCommand(PlaybackService.CMD_NEW_LIST, Bundle.EMPTY),
+                Bundle().apply { putString(PlaybackService.EXTRA_PATH, startPath) },
+            )
             c.prepare()
             c.play()
         }

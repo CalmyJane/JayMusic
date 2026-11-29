@@ -42,21 +42,31 @@ class SynologyDataSource(
 
     override fun open(dataSpec: DataSpec): Long {
         val path = TrackUri.pathOf(dataSpec.uri) ?: throw IOException("Unsupported URI ${dataSpec.uri}")
-        val session = connection.currentSession() ?: throw ServerUnavailableException(path)
-        val url = connection.client().downloadUrl(session, path)
-        val http = httpFactory.createDataSource().also { ds -> listeners.forEach(ds::addTransferListener) }
-        delegate = http
-        val length = http.open(dataSpec.buildUpon().setUri(Uri.parse(url.toString())).build())
-        val contentType = http.responseHeaders.entries
-            .firstOrNull { it.key.equals("Content-Type", ignoreCase = true) }
-            ?.value?.firstOrNull().orEmpty()
-        if (contentType.startsWith("application/json") || contentType.startsWith("text/")) {
+        // Wait for the login if it is still running (app or network just woke up) instead of
+        // failing right away; a failure makes the player move on to another song.
+        var session = connection.blockingSession(SESSION_WAIT_MS) ?: throw ServerUnavailableException(path)
+        repeat(2) { attempt ->
+            val url = connection.client().downloadUrl(session, path)
+            val http = httpFactory.createDataSource().also { ds -> listeners.forEach(ds::addTransferListener) }
+            delegate = http
+            val length = http.open(dataSpec.buildUpon().setUri(Uri.parse(url.toString())).build())
+            val contentType = http.responseHeaders.entries
+                .firstOrNull { it.key.equals("Content-Type", ignoreCase = true) }
+                ?.value?.firstOrNull().orEmpty()
+            if (!contentType.startsWith("application/json") && !contentType.startsWith("text/")) return length
             http.close()
             delegate = null
             connection.invalidate(session)
-            throw IOException("Server rejected the request for $path (session expired?)")
+            if (attempt == 0) {
+                // The session expired (e.g. after a long pause): log in again and retry once.
+                session = connection.blockingSession(SESSION_WAIT_MS) ?: throw ServerUnavailableException(path)
+            }
         }
-        return length
+        throw IOException("Server rejected the request for $path (session expired?)")
+    }
+
+    private companion object {
+        const val SESSION_WAIT_MS = 15_000L
     }
 
     override fun read(buffer: ByteArray, offset: Int, length: Int): Int =

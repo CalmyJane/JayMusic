@@ -77,6 +77,12 @@ All notable changes are documented here. The format follows
   (shuffled) queue. Now it is retried once, then only the song right after it is tried; offline,
   a picked song that is not on the phone pauses instead of jumping away. Every automatic skip and
   every queue tap is written to the error report (Settings) so remaining jumps can be traced.
+- Tapping a song in a list or playlist could start a different song: while the app was still
+  (re)connecting to the NAS it counted as offline and started the first downloaded song instead,
+  and a stream request with an expired NAS session failed at once, so the player jumped to the
+  next downloaded song. Streams now wait for the login (up to 15 s) and log in again once when
+  the session expired; while connecting, songs are not treated as unavailable; a tapped song that
+  really cannot play shows a message instead of starting another one.
 - Fast taps on the lock screen player (shuffle, queue) could crash the app: the queue view, drag
   and drop and all player commands now tolerate a queue that is changing at the same moment.
 - Pressing shuffle crashed the app: shuffle no longer rewrites the whole queue, it only sets the

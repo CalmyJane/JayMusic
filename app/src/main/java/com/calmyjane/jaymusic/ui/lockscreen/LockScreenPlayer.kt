@@ -184,7 +184,8 @@ fun LockScreenPlayer(
             // Offline, songs that are not on the phone are skipped; they are shown dimmed.
             val connectionState by container.connection.state.collectAsStateWithLifecycle()
             val cached by container.mediaCache.entries.collectAsStateWithLifecycle()
-            val online = connectionState is com.calmyjane.jaymusic.remote.ServerConnection.State.Online
+            val online = connectionState is com.calmyjane.jaymusic.remote.ServerConnection.State.Online ||
+                connectionState is com.calmyjane.jaymusic.remote.ServerConnection.State.Connecting
             QueueList(
                 player,
                 state,

@@ -268,7 +268,7 @@ class PlaybackService : MediaSessionService() {
             val item = history.removeLast()
             if (item.mediaId == currentId) continue
             // Offline, songs that are not on the phone cannot be played.
-            if (!container.connection.isOnline && !container.mediaCache.isComplete(item.mediaId)) continue
+            if (!container.connection.mayStream && !container.mediaCache.isComplete(item.mediaId)) continue
             backTarget = item.mediaId
             val target = placeBeforeCurrent(item)
             player.seekTo(target, 0)
@@ -358,7 +358,18 @@ class PlaybackService : MediaSessionService() {
     }
 
     /** A new list was started (from the app): shuffle it if shuffle is on. */
-    private fun onNewList() {
+    private fun onNewList(path: String?) {
+        // The song that was tapped counts as picked: it is never replaced by another one just
+        // because it is slow to start or fails once.
+        if (path != null) {
+            pickedPath = path
+            retriedPath = null
+            CrashLog.note("New list from ${describe(path)}, now at ${describe(player.currentMediaItem?.mediaId)}")
+            if (player.currentMediaItem?.mediaId != path) {
+                (0 until player.mediaItemCount).firstOrNull { player.getMediaItemAt(it).mediaId == path }
+                    ?.let { player.seekTo(it, 0) }
+            }
+        }
         if (player.shuffleModeEnabled) shuffleUpcoming()
     }
 
@@ -417,7 +428,7 @@ class PlaybackService : MediaSessionService() {
             try {
                 when (customCommand.customAction) {
                     CMD_MAKE_NEXT -> makeNext(args.getInt(EXTRA_INDEX, -1))
-                    CMD_NEW_LIST -> onNewList()
+                    CMD_NEW_LIST -> onNewList(args.getString(EXTRA_PATH))
                     CMD_MOVE -> moveInPlayOrder(args.getInt(EXTRA_FROM, -1), args.getInt(EXTRA_INDEX, -1), args.getBoolean(EXTRA_AFTER))
                     CMD_SHUFFLE_ON -> player.shuffleModeEnabled = true
                     CMD_SHUFFLE_OFF -> player.shuffleModeEnabled = false
@@ -579,7 +590,7 @@ class PlaybackService : MediaSessionService() {
                 return
             }
             val next = nextIndex { container.mediaCache.isComplete(it) }
-                ?: if (container.connection.isOnline) nextIndex { true } else null
+                ?: if (container.connection.mayStream) nextIndex { true } else null
             CrashLog.note("Playback error for ${describe(path)} (${error.errorCodeName}); skipping to ${next?.let { describe(player.getMediaItemAt(it).mediaId) }}")
             if (next != null) {
                 player.seekTo(next, 0)
@@ -596,7 +607,7 @@ class PlaybackService : MediaSessionService() {
     /** Skips the current song right away if it cannot be played (offline and not on the phone). */
     private fun skipIfUnavailable() {
         val path = player.currentMediaItem?.mediaId ?: return
-        if (container.connection.isOnline || container.mediaCache.isComplete(path)) return
+        if (container.connection.mayStream || container.mediaCache.isComplete(path)) return
         if (path == pickedPath) {
             // Picked while offline (it is shown dimmed): stay on it instead of jumping elsewhere.
             CrashLog.note("Picked ${describe(path)} is not on the phone and the NAS is not reachable (${container.connection.state.value}); paused")
@@ -807,6 +818,7 @@ class PlaybackService : MediaSessionService() {
         const val CMD_MOVE = "jaymusic.MOVE"
         const val CMD_NEW_LIST = "jaymusic.NEW_LIST"
         const val EXTRA_INDEX = "index"
+        const val EXTRA_PATH = "path"
         const val EXTRA_FROM = "from"
         const val EXTRA_AFTER = "after"
 
