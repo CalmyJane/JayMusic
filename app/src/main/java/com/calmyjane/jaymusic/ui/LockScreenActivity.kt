@@ -12,6 +12,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.calmyjane.jaymusic.appContainer
@@ -22,22 +25,29 @@ import com.calmyjane.jaymusic.ui.lockscreen.LockScreenPlayer
 import com.calmyjane.jaymusic.ui.theme.JayMusicTheme
 
 /**
- * Full screen player shown on top of the lock screen with very large buttons.
+ * Full screen player with very large buttons; the app's main screen and shown on top of the lock
+ * screen.
  *
  * Android's own lock screen media controls are drawn by the system and their size cannot be
- * changed by apps (some manufacturers make them tiny). This activity is started by the
- * [com.calmyjane.jaymusic.playback.PlaybackService] when the screen turns off during playback and
- * disappears as soon as the phone is unlocked.
+ * changed by apps (some manufacturers make them tiny). This activity opens when the app is
+ * started, and the [com.calmyjane.jaymusic.playback.PlaybackService] opens it when the screen
+ * turns off. Opened over another app, it disappears as soon as the phone is unlocked; opened from
+ * JayMusic it stays.
  */
 class LockScreenActivity : ComponentActivity() {
 
     private lateinit var player: PlayerConnection
 
+    /** Whether the phone is locked; shown in the player (swipe-up action and hint). */
+    private var locked by mutableStateOf(false)
+
     private val unlockReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            // Opened automatically: get out of the way once the phone is unlocked. Opened from the
-            // app's lock button: stay until the user swipes it away.
-            if (intent.action == Intent.ACTION_USER_PRESENT && !stayAfterUnlock) finish()
+            if (intent.action != Intent.ACTION_USER_PRESENT) return
+            locked = false
+            // Opened over another app: get out of the way once the phone is unlocked. Opened from
+            // JayMusic (app start, or locked while JayMusic was on screen): stay.
+            if (!stayAfterUnlock) finish()
         }
     }
 
@@ -45,7 +55,14 @@ class LockScreenActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        // Once asked to stay after unlocking, a later automatic start does not undo that.
+        if (stayAfterUnlock) intent.putExtra(EXTRA_STAY, true)
         setIntent(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        locked = getSystemService(KeyguardManager::class.java).isKeyguardLocked
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -71,8 +88,9 @@ class LockScreenActivity : ComponentActivity() {
                     container = container,
                     player = player,
                     scope = lifecycleScope,
-                    onClose = ::finish,
-                    onUnlock = ::unlock,
+                    locked = locked,
+                    onOpenLibrary = ::openLibrary,
+                    onUnlock = { unlock(then = null) },
                 )
             }
         }
@@ -103,21 +121,37 @@ class LockScreenActivity : ComponentActivity() {
         }
     }
 
-    /** Swipe up: ask for the PIN / fingerprint like the normal lock screen does. */
-    private fun unlock() {
+    /**
+     * Swipe up while locked: asks for the PIN / fingerprint like the normal lock screen does.
+     * Afterwards the player stays if it belongs to the app, else the app below comes back.
+     */
+    private fun unlock(then: (() -> Unit)?) {
         val keyguard = getSystemService(KeyguardManager::class.java)
         if (!keyguard.isKeyguardLocked) {
-            finish()
+            locked = false
+            then?.invoke()
             return
         }
         keyguard.requestDismissKeyguard(
             this,
             object : KeyguardManager.KeyguardDismissCallback() {
-                override fun onDismissSucceeded() = finish()
-                override fun onDismissCancelled() = finish()
-                override fun onDismissError() = finish()
+                override fun onDismissSucceeded() {
+                    locked = false
+                    if (then != null) then() else if (!stayAfterUnlock) finish()
+                }
             },
         )
+    }
+
+    /** Library, playlists and settings: the normal app view (unlocks first if needed). */
+    private fun openLibrary() {
+        unlock {
+            startActivity(
+                Intent(this, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
+            )
+            finish()
+        }
     }
 
     companion object {

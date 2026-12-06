@@ -314,7 +314,7 @@ fun LockScreenSettingsScreen(vm: MainViewModel, contentPadding: PaddingValues, o
         SettingRow(
             icon = Icons.Filled.Lock,
             title = "Big lock screen player",
-            subtitle = if (settings.lockScreenPlayer) "Shown when you turn the screen on" else "Off",
+            subtitle = if (settings.lockScreenPlayer) "Main screen of the app, also shown on the lock screen" else "Off",
             onClick = { vm.setLockScreenPlayer(!settings.lockScreenPlayer) },
             trailing = { Switch(checked = settings.lockScreenPlayer, onCheckedChange = vm::setLockScreenPlayer) },
         )

@@ -53,6 +53,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Repeat
@@ -113,7 +114,8 @@ import kotlinx.coroutines.launch
  * Lock screen player, modelled on car-mode players (e.g. Spotify's car view): the two most used
  * actions, previous and next, are the largest targets at the top half; the queue sits in the middle
  * like a "now playing" list; play/pause is a wide bar at the bottom with small shuffle/repeat
- * toggles. Swipe up or tap an empty black area to get to the normal lock screen.
+ * toggles. It is also the app's main screen. Swipe up: unlock when locked, else open the library
+ * (also via the library button at the top).
  */
 
 private val Gray = Color(0xFFBDBDBD)
@@ -126,7 +128,9 @@ fun LockScreenPlayer(
     container: AppContainer,
     player: PlayerConnection,
     scope: CoroutineScope,
-    onClose: () -> Unit,
+    /** Whether the phone is locked right now (changes the swipe-up action and its hint). */
+    locked: Boolean,
+    onOpenLibrary: () -> Unit,
     onUnlock: () -> Unit,
 ) {
     val state by player.state.collectAsStateWithLifecycle()
@@ -141,14 +145,13 @@ fun LockScreenPlayer(
         Modifier
             .fillMaxSize()
             .background(Color.Black)
-            // Empty black areas: tap closes, swipe up unlocks.
-            .pointerInput(searching) { if (!searching) detectTapGestures(onTap = { onClose() }) }
-            .pointerInput(searching) {
+            // Empty black areas: swipe up unlocks (locked) or opens the library (unlocked).
+            .pointerInput(searching, locked) {
                 if (searching) return@pointerInput
                 var total = 0f
                 detectVerticalDragGestures(
                     onDragStart = { total = 0f },
-                    onDragEnd = { if (total < -swipeThreshold) onUnlock() },
+                    onDragEnd = { if (total < -swipeThreshold) (if (locked) onUnlock() else onOpenLibrary()) },
                 ) { change, dragAmount ->
                     total += dragAmount
                     change.consume()
@@ -167,6 +170,9 @@ fun LockScreenPlayer(
                     modifier = Modifier.padding(start = 4.dp, end = 14.dp).size(26.dp),
                 )
                 Clock(Modifier.weight(1f))
+                IconButton(onClick = onOpenLibrary, modifier = Modifier.size(52.dp)) {
+                    Icon(Icons.Filled.LibraryMusic, contentDescription = "Library", tint = Color.White, modifier = Modifier.size(28.dp))
+                }
                 IconButton(onClick = { track?.let { playlistFor = it } }, enabled = track != null, modifier = Modifier.size(52.dp)) {
                     Icon(Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = "Add to playlist", tint = Color.White, modifier = Modifier.size(28.dp))
                 }
@@ -238,7 +244,7 @@ fun LockScreenPlayer(
             // Swipe hint.
             Column(Modifier.fillMaxWidth().height(36.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(Icons.Filled.KeyboardArrowUp, contentDescription = null, tint = DimGray, modifier = Modifier.size(20.dp))
-                Text("Swipe up to unlock", style = MaterialTheme.typography.labelSmall, color = DimGray)
+                Text(if (locked) "Swipe up to unlock" else "Swipe up for library", style = MaterialTheme.typography.labelSmall, color = DimGray)
             }
         }
 

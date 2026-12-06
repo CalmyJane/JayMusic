@@ -81,13 +81,15 @@ object LockScreenLauncher {
         context.getSystemService(KeyguardManager::class.java).isKeyguardLocked
 
     /** Screen turned off during playback: try to have the player ready when it turns on again. */
-    fun onScreenOff(context: Context) {
+    fun onScreenOff(context: Context, stayAfterUnlock: Boolean) {
+        // Already in front: it shows over the lock screen by itself when the screen turns on.
+        if (LockScreenActivity.isShowing) return
         if (!Settings.canDrawOverlays(context)) {
             log("Screen off: no permission to display over other apps")
             return
         }
         try {
-            context.startActivity(LockScreenActivity.intent(context))
+            context.startActivity(LockScreenActivity.intent(context, stayAfterUnlock))
             verifyShown("Screen off")
         } catch (e: Exception) {
             log("Screen off: start failed (${e.javaClass.simpleName})")

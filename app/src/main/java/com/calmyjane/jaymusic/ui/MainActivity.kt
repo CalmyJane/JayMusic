@@ -39,6 +39,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.size
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.calmyjane.jaymusic.AppVisibility
+import com.calmyjane.jaymusic.appContainer
 import com.calmyjane.jaymusic.ui.screens.ExclusionsScreen
 import com.calmyjane.jaymusic.ui.screens.LibraryScreen
 import com.calmyjane.jaymusic.ui.screens.LockScreenSettingsScreen
@@ -53,10 +55,36 @@ import com.calmyjane.jaymusic.ui.theme.isDarkTheme
 
 class MainActivity : ComponentActivity() {
 
+    /**
+     * The big player is the app's main screen: opening the app (also coming back from another
+     * app) shows it. Library, playlists and settings are behind it (its library button or back).
+     */
+    override fun onStart() {
+        super.onStart()
+        val skip = skipNextStartCheck
+        skipNextStartCheck = false
+        // More than this activity visible = we are coming back from the big player itself.
+        // Also not while a settings page is open (e.g. coming back from a permission screen).
+        if (skip || onSubPage || AppVisibility.started > 1) return
+        val settings = applicationContext.appContainer.settings.state.value
+        // Not before the NAS is set up: that happens in the normal view.
+        if (settings.lockScreenPlayer && settings.isConfigured) {
+            startActivity(LockScreenActivity.intent(this, stayAfterUnlock = true))
+        }
+    }
+
+
     private val vm: MainViewModel by viewModels()
+
+    /** A page on top of a tab is open (server, lock screen setup, ...). */
+    var onSubPage = false
+
+    /** Recreated (e.g. rotation): the first start is not a return to the app. */
+    private var skipNextStartCheck = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        skipNextStartCheck = savedInstanceState != null
         setContent {
             val settings by vm.settings.collectAsStateWithLifecycle()
             val dark = isDarkTheme(settings.theme)
@@ -98,6 +126,7 @@ private fun AppRoot(vm: MainViewModel) {
     }
 
     BackHandler(enabled = page != null && !playerOpen) { page = null }
+    LaunchedEffect(page) { (context as? MainActivity)?.onSubPage = page != null }
 
     Box(Modifier.fillMaxSize()) {
         Scaffold(

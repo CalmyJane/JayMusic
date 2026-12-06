@@ -26,6 +26,7 @@ class JayMusicApp : Application() {
     override fun onCreate() {
         super.onCreate()
         CrashLog.install(this)
+        registerActivityLifecycleCallbacks(AppVisibility)
         container = AppContainer(this)
         container.connection.start()
         container.sync.schedulePeriodic()
