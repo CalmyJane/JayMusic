@@ -35,8 +35,9 @@ All notable changes are documented here. The format follows
   it, and locking the phone while JayMusic is on screen brings it back on the lock screen and
   after unlocking, without pressing the lock player button first. Library, playlists and settings
   open with the new library button at the top, by swiping up (when unlocked) or with back.
-  Turning the screen on also shows it while music is paused, for 30 minutes after it stopped.
-  Over other apps it still disappears after unlocking. Tapping an empty area no longer closes it.
+  This also works when the app is in the background (minimized) and while music is paused, as
+  long as there is a queue; if Android does not let it appear on the lock screen, it opens right
+  after unlocking. Back returns to the app you were in. Tapping an empty area no longer closes it.
 - "Previous" goes back through the songs really played, with and without shuffle, also to songs
   that were skipped or that are no longer in the queue (they are put back before the current
   song, so "next" returns to where you were).

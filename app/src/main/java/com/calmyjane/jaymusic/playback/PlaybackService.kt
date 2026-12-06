@@ -28,7 +28,6 @@ import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionError
 import androidx.media3.session.SessionResult
 import com.calmyjane.jaymusic.AppContainer
-import com.calmyjane.jaymusic.AppVisibility
 import com.calmyjane.jaymusic.CrashLog
 import com.calmyjane.jaymusic.JayMusicApp
 import com.calmyjane.jaymusic.R
@@ -120,30 +119,25 @@ class PlaybackService : MediaSessionService() {
             IntentFilter().apply {
                 addAction(Intent.ACTION_SCREEN_OFF)
                 addAction(Intent.ACTION_SCREEN_ON)
+                addAction(Intent.ACTION_USER_PRESENT)
             },
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
     }
 
-    /** elapsedRealtime when playback last stopped (pause, end); 0 while playing. */
-    private var stoppedPlayingAt = 0L
-
     /**
-     * Opens the big lock screen player when the screen turns off/on: while music plays, while it
-     * was paused only a little while ago, or whenever the app itself was on screen.
+     * Brings up the big player whenever there is a queue (playing or paused, app open or in the
+     * background): when the screen turns off it is opened, so it is there when the screen turns
+     * on; it stays after unlocking. If Android blocked that, it is opened right after unlocking.
      */
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (!container.settings.state.value.lockScreenPlayer) return
             if (player.mediaItemCount == 0) return
-            val appVisible = AppVisibility.wasVisibleRecently()
-            val recentlyPlaying = player.playWhenReady ||
-                android.os.SystemClock.elapsedRealtime() - stoppedPlayingAt < RECENTLY_PLAYING_MS
-            if (!appVisible && !recentlyPlaying) return
             when (intent.action) {
-                // Locked from within the app: the player also stays after unlocking.
-                Intent.ACTION_SCREEN_OFF -> LockScreenLauncher.onScreenOff(this@PlaybackService, stayAfterUnlock = appVisible)
+                Intent.ACTION_SCREEN_OFF -> LockScreenLauncher.onScreenOff(this@PlaybackService, stayAfterUnlock = true)
                 Intent.ACTION_SCREEN_ON -> LockScreenLauncher.onScreenOn(this@PlaybackService)
+                Intent.ACTION_USER_PRESENT -> LockScreenLauncher.onUnlocked(this@PlaybackService)
             }
         }
     }
@@ -570,7 +564,6 @@ class PlaybackService : MediaSessionService() {
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
-            stoppedPlayingAt = if (isPlaying) 0L else android.os.SystemClock.elapsedRealtime()
             if (!isPlaying) saveQueueSoon()
         }
 
@@ -842,7 +835,6 @@ class PlaybackService : MediaSessionService() {
 
         private const val STALL_TIMEOUT_MS = 8_000L
         private const val RETRY_DELAY_MS = 1_500L
-        private const val RECENTLY_PLAYING_MS = 30 * 60_000L
         private const val PREFETCH_DEBOUNCE_MS = 700L
         private const val TICK_MS = 5_000L
         private const val PLAY_COUNT_THRESHOLD_MS = 30_000L

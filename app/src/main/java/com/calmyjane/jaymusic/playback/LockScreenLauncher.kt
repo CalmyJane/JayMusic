@@ -145,6 +145,21 @@ object LockScreenLauncher {
         }
     }
 
+    /** Phone unlocked and the player is not there (Android blocked it earlier): open it now. */
+    fun onUnlocked(context: Context) {
+        if (LockScreenActivity.isShowing) return
+        if (!Settings.canDrawOverlays(context)) {
+            log("Unlocked: no permission to display over other apps")
+            return
+        }
+        try {
+            context.startActivity(LockScreenActivity.intent(context, stayAfterUnlock = true))
+            verifyShown("Unlocked")
+        } catch (e: Exception) {
+            log("Unlocked: start failed (${e.javaClass.simpleName})")
+        }
+    }
+
     /** Removes the helper notification once the player is visible. */
     fun dismissNotification(context: Context) {
         context.getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)

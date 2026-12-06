@@ -31,8 +31,8 @@ import com.calmyjane.jaymusic.ui.theme.JayMusicTheme
  * Android's own lock screen media controls are drawn by the system and their size cannot be
  * changed by apps (some manufacturers make them tiny). This activity opens when the app is
  * started, and the [com.calmyjane.jaymusic.playback.PlaybackService] opens it when the screen
- * turns off. Opened over another app, it disappears as soon as the phone is unlocked; opened from
- * JayMusic it stays.
+ * turns off or the phone is unlocked; it stays after unlocking until the user leaves it (back,
+ * library).
  */
 class LockScreenActivity : ComponentActivity() {
 
