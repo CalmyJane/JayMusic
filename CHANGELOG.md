@@ -31,6 +31,9 @@ All notable changes are documented here. The format follows
 - Tapping the connection card shows the error for every address tried.
 
 ### Changed
+- Big player: a slim handle with an arrow between previous and next squeezes the controls down
+  (smaller buttons, longer song list) and back up. Whenever the player comes on screen, e.g. on
+  the lock screen, it starts with the big buttons.
 - The big player is now the app's main screen: opening the app (also coming back to it) shows
   it, and locking the phone while JayMusic is on screen brings it back on the lock screen and
   after unlocking, without pressing the lock player button first. Library, playlists and settings

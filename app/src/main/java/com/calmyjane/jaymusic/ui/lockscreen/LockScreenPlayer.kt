@@ -52,7 +52,10 @@ import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Equalizer
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -190,6 +193,10 @@ fun LockScreenPlayer(
             }
 
             // Up next.
+            // Compact controls give the list more room. Every time the player comes on screen
+            // (e.g. on the lock screen) it starts with the big buttons again.
+            var compact by rememberSaveable { mutableStateOf(false) }
+            LifecycleEventEffect(Lifecycle.Event.ON_START) { compact = false }
             // Offline, songs that are not on the phone are skipped; they are shown dimmed.
             val connectionState by container.connection.state.collectAsStateWithLifecycle()
             val cached by container.mediaCache.entries.collectAsStateWithLifecycle()
@@ -206,15 +213,21 @@ fun LockScreenPlayer(
 
             Progress(player, state.isPlaying, state.currentPath, state.durationMs)
 
-            // Previous / next: the biggest targets, right above play/pause (thumb reach).
-            Row(Modifier.fillMaxWidth().weight(1f).padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                BigButton(Icons.Filled.SkipPrevious, "Previous", Modifier.weight(1f).fillMaxHeight(), onClick = player::previous)
-                BigButton(Icons.Filled.SkipNext, "Next", Modifier.weight(1f).fillMaxHeight(), onClick = player::next)
+            // Previous / next: the biggest targets, right above play/pause (thumb reach). Between
+            // them a slim handle squeezes the controls down (or back up).
+            Row(
+                Modifier.fillMaxWidth().then(if (compact) Modifier.height(70.dp) else Modifier.weight(1f)).padding(bottom = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                val bigIcon = if (compact) 44.dp else 112.dp
+                BigButton(Icons.Filled.SkipPrevious, "Previous", Modifier.weight(1f).fillMaxHeight(), iconSize = bigIcon, onClick = player::previous)
+                CompactHandle(compact, Modifier.fillMaxHeight()) { compact = !compact }
+                BigButton(Icons.Filled.SkipNext, "Next", Modifier.weight(1f).fillMaxHeight(), iconSize = bigIcon, onClick = player::next)
             }
 
             // Play/pause bar with small toggles.
             Row(
-                Modifier.fillMaxWidth().height(88.dp).padding(vertical = 6.dp),
+                Modifier.fillMaxWidth().height(if (compact) 64.dp else 88.dp).padding(vertical = if (compact) 4.dp else 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -226,7 +239,7 @@ fun LockScreenPlayer(
                     label = if (state.isPlaying) "Pause" else "Play",
                     modifier = Modifier.weight(1f).fillMaxHeight(),
                     filled = true,
-                    iconSize = 56.dp,
+                    iconSize = if (compact) 40.dp else 56.dp,
                     onClick = player::togglePlayPause,
                 )
                 SmallToggle(
@@ -673,6 +686,41 @@ private fun BigButton(
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, contentDescription = null, tint = if (filled) Color.Black else Color.White, modifier = Modifier.size(iconSize))
+    }
+}
+
+/**
+ * Slim handle between previous and next: arrow down squeezes the controls to the bottom so the
+ * list gets more room, arrow up brings the big buttons back.
+ */
+@Composable
+private fun CompactHandle(compact: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(50)
+    Box(
+        modifier
+            .width(30.dp)
+            .clickable(onClick = onClick)
+            .semantics { contentDescription = if (compact) "Bigger controls" else "Smaller controls" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            Modifier
+                .width(24.dp)
+                .fillMaxHeight(if (compact) 0.8f else 0.45f)
+                .border(1.5.dp, DimGray, shape),
+            verticalArrangement = Arrangement.SpaceEvenly,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Icon(
+                if (compact) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                contentDescription = null,
+                tint = Gray,
+                modifier = Modifier.size(20.dp),
+            )
+            if (!compact) {
+                Icon(Icons.Filled.KeyboardArrowDown, contentDescription = null, tint = DimGray, modifier = Modifier.size(20.dp))
+            }
+        }
     }
 }
 
