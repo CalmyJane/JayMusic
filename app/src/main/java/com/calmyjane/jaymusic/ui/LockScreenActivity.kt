@@ -146,10 +146,9 @@ class LockScreenActivity : ComponentActivity() {
     /** Library, playlists and settings: the normal app view (unlocks first if needed). */
     private fun openLibrary() {
         unlock {
-            startActivity(
-                Intent(this, MainActivity::class.java)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
-            )
+            // The normal view is usually right below in the same task; if the player was opened
+            // on its own (from the background), start it first.
+            if (isTaskRoot) startActivity(Intent(this, MainActivity::class.java))
             finish()
         }
     }
@@ -171,6 +170,11 @@ class LockScreenActivity : ComponentActivity() {
         fun intent(context: Context, stayAfterUnlock: Boolean = false): Intent =
             Intent(context, LockScreenActivity::class.java)
                 .putExtra(EXTRA_STAY, stayAfterUnlock)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS)
+                // Same task as the rest of the app (one entry in the recent apps); an open player
+                // is brought to the front instead of opening a second one.
+                .addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NO_ANIMATION,
+                )
     }
 }

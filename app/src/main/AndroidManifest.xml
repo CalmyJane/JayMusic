@@ -38,13 +38,11 @@
 
         <activity
             android:name=".ui.LockScreenActivity"
-            android:excludeFromRecents="true"
             android:exported="false"
-            android:launchMode="singleTask"
+            android:launchMode="singleTop"
             android:screenOrientation="portrait"
             android:showWhenLocked="true"
             android:theme="@style/Theme.JayMusic"
-            android:taskAffinity="com.calmyjane.jaymusic.lockscreen"
             tools:ignore="DiscouragedApi,LockedOrientationActivity" />
 
         <service

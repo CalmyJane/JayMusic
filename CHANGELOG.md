@@ -31,6 +31,8 @@ All notable changes are documented here. The format follows
 - Tapping the connection card shows the error for every address tried.
 
 ### Changed
+- The big player and the normal view are one app in the recent apps list again (the player was
+  shown as a second entry with only the app icon). Back in the big player goes to the library.
 - Big player: a slim handle with an arrow between previous and next squeezes the controls down
   (smaller buttons, longer song list) and back up. Whenever the player comes on screen, e.g. on
   the lock screen, it starts with the big buttons.
@@ -40,7 +42,7 @@ All notable changes are documented here. The format follows
   open with the new library button at the top, by swiping up (when unlocked) or with back.
   This also works when the app is in the background (minimized) and while music is paused, as
   long as there is a queue; if Android does not let it appear on the lock screen, it opens right
-  after unlocking. Back returns to the app you were in. Tapping an empty area no longer closes it.
+  after unlocking. Tapping an empty area no longer closes it.
 - "Previous" goes back through the songs really played, with and without shuffle, also to songs
   that were skipped or that are no longer in the queue (they are put back before the current
   song, so "next" returns to where you were).
