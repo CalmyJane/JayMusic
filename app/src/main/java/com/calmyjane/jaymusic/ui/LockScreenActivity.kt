@@ -45,18 +45,23 @@ class LockScreenActivity : ComponentActivity() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action != Intent.ACTION_USER_PRESENT) return
             locked = false
-            // Opened over another app: get out of the way once the phone is unlocked. Opened from
-            // JayMusic (app start, or locked while JayMusic was on screen): stay.
-            if (!stayAfterUnlock) finish()
+            leaveIfNotWanted()
         }
     }
 
-    private val stayAfterUnlock: Boolean get() = intent.getBooleanExtra(EXTRA_STAY, false)
+    /**
+     * After unlocking: JayMusic was not open before the phone was locked, so go to the
+     * background and let the home screen or the previous app come back.
+     */
+    private fun leaveIfNotWanted() {
+        if (!stayAfterUnlock) {
+            stayAfterUnlock = true
+            moveTaskToBack(true)
+        }
+    }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        // Once asked to stay after unlocking, a later automatic start does not undo that.
-        if (stayAfterUnlock) intent.putExtra(EXTRA_STAY, true)
         setIntent(intent)
     }
 
@@ -137,7 +142,7 @@ class LockScreenActivity : ComponentActivity() {
             object : KeyguardManager.KeyguardDismissCallback() {
                 override fun onDismissSucceeded() {
                     locked = false
-                    if (then != null) then() else if (!stayAfterUnlock) finish()
+                    if (then != null) then() else leaveIfNotWanted()
                 }
             },
         )
@@ -164,12 +169,15 @@ class LockScreenActivity : ComponentActivity() {
         var lastCreatedAt = 0L
             private set
 
-        private const val EXTRA_STAY = "stay_after_unlock"
+        /**
+         * Whether the player stays after the next unlock; set when the screen turns off, from
+         * whether JayMusic was on screen then.
+         */
+        @Volatile
+        var stayAfterUnlock = true
 
-        /** @param stayAfterUnlock keep showing after the phone is unlocked (opened by the user). */
-        fun intent(context: Context, stayAfterUnlock: Boolean = false): Intent =
+        fun intent(context: Context): Intent =
             Intent(context, LockScreenActivity::class.java)
-                .putExtra(EXTRA_STAY, stayAfterUnlock)
                 // Same task as the rest of the app (one entry in the recent apps); an open player
                 // is brought to the front instead of opening a second one.
                 .addFlags(

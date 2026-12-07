@@ -69,7 +69,7 @@ class MainActivity : ComponentActivity() {
         val settings = applicationContext.appContainer.settings.state.value
         // Not before the NAS is set up: that happens in the normal view.
         if (settings.lockScreenPlayer && settings.isConfigured) {
-            startActivity(LockScreenActivity.intent(this, stayAfterUnlock = true))
+            startActivity(LockScreenActivity.intent(this))
         }
     }
 
@@ -140,7 +140,7 @@ private fun AppRoot(vm: MainViewModel) {
                         // afterwards and it is what you see when the screen turns on.
                         NavigationBarItem(
                             selected = false,
-                            onClick = { context.startActivity(LockScreenActivity.intent(context, stayAfterUnlock = true)) },
+                            onClick = { context.startActivity(LockScreenActivity.intent(context)) },
                             icon = { Icon(Icons.Filled.ScreenLockPortrait, contentDescription = null, modifier = Modifier.size(30.dp)) },
                             label = { Text("Lock player") },
                         )

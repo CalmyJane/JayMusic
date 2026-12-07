@@ -346,7 +346,7 @@ fun LockScreenSettingsScreen(vm: MainViewModel, contentPadding: PaddingValues, o
         }
 
         Button(
-            onClick = { context.startActivity(LockScreenActivity.intent(context, stayAfterUnlock = true)) },
+            onClick = { context.startActivity(LockScreenActivity.intent(context)) },
             modifier = Modifier.fillMaxWidth().padding(16.dp).height(56.dp),
         ) { Text("Preview") }
 

@@ -28,7 +28,9 @@ import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionError
 import androidx.media3.session.SessionResult
 import com.calmyjane.jaymusic.AppContainer
+import com.calmyjane.jaymusic.AppVisibility
 import com.calmyjane.jaymusic.CrashLog
+import com.calmyjane.jaymusic.ui.LockScreenActivity
 import com.calmyjane.jaymusic.JayMusicApp
 import com.calmyjane.jaymusic.R
 import com.calmyjane.jaymusic.ui.MainActivity
@@ -119,25 +121,27 @@ class PlaybackService : MediaSessionService() {
             IntentFilter().apply {
                 addAction(Intent.ACTION_SCREEN_OFF)
                 addAction(Intent.ACTION_SCREEN_ON)
-                addAction(Intent.ACTION_USER_PRESENT)
             },
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
     }
 
     /**
-     * Brings up the big player whenever there is a queue (playing or paused, app open or in the
-     * background): when the screen turns off it is opened, so it is there when the screen turns
-     * on; it stays after unlocking. If Android blocked that, it is opened right after unlocking.
+     * Brings up the big player on the lock screen whenever there is a queue (playing or paused,
+     * app open or in the background): it is opened when the screen turns off, so it is there when
+     * the screen turns on. After unlocking it stays only if JayMusic was open before locking;
+     * otherwise it goes to the background and the home screen or previous app is back.
      */
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == Intent.ACTION_SCREEN_OFF) {
+                LockScreenActivity.stayAfterUnlock = AppVisibility.wasVisibleRecently()
+            }
             if (!container.settings.state.value.lockScreenPlayer) return
             if (player.mediaItemCount == 0) return
             when (intent.action) {
-                Intent.ACTION_SCREEN_OFF -> LockScreenLauncher.onScreenOff(this@PlaybackService, stayAfterUnlock = true)
+                Intent.ACTION_SCREEN_OFF -> LockScreenLauncher.onScreenOff(this@PlaybackService)
                 Intent.ACTION_SCREEN_ON -> LockScreenLauncher.onScreenOn(this@PlaybackService)
-                Intent.ACTION_USER_PRESENT -> LockScreenLauncher.onUnlocked(this@PlaybackService)
             }
         }
     }
