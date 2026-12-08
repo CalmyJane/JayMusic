@@ -81,7 +81,16 @@ object LockScreenLauncher {
         context.getSystemService(KeyguardManager::class.java).isKeyguardLocked
 
     /** Screen turned off during playback: try to have the player ready when it turns on again. */
-    fun onScreenOff(context: Context) {
+    /** From the last screen-off: whether the player should leave again after unlocking. */
+    @Volatile
+    private var leaveAfterUnlock = false
+
+    /**
+     * @param leaveAfterUnlock JayMusic was not on screen before locking: once unlocked, the
+     *   player goes to the background again.
+     */
+    fun onScreenOff(context: Context, leaveAfterUnlock: Boolean) {
+        this.leaveAfterUnlock = leaveAfterUnlock
         // Already in front: it shows over the lock screen by itself when the screen turns on.
         if (LockScreenActivity.isShowing) return
         if (!Settings.canDrawOverlays(context)) {
@@ -89,7 +98,7 @@ object LockScreenLauncher {
             return
         }
         try {
-            context.startActivity(LockScreenActivity.intent(context))
+            context.startActivity(LockScreenActivity.intent(context, leaveAfterUnlock))
             verifyShown("Screen off")
         } catch (e: Exception) {
             log("Screen off: start failed (${e.javaClass.simpleName})")
@@ -123,7 +132,7 @@ object LockScreenLauncher {
         val intent = PendingIntent.getActivity(
             context,
             0,
-            LockScreenActivity.intent(context),
+            LockScreenActivity.intent(context, leaveAfterUnlock),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)

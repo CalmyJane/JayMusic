@@ -30,7 +30,6 @@ import androidx.media3.session.SessionResult
 import com.calmyjane.jaymusic.AppContainer
 import com.calmyjane.jaymusic.AppVisibility
 import com.calmyjane.jaymusic.CrashLog
-import com.calmyjane.jaymusic.ui.LockScreenActivity
 import com.calmyjane.jaymusic.JayMusicApp
 import com.calmyjane.jaymusic.R
 import com.calmyjane.jaymusic.ui.MainActivity
@@ -134,13 +133,11 @@ class PlaybackService : MediaSessionService() {
      */
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action == Intent.ACTION_SCREEN_OFF) {
-                LockScreenActivity.stayAfterUnlock = AppVisibility.wasVisibleRecently()
-            }
             if (!container.settings.state.value.lockScreenPlayer) return
             if (player.mediaItemCount == 0) return
             when (intent.action) {
-                Intent.ACTION_SCREEN_OFF -> LockScreenLauncher.onScreenOff(this@PlaybackService)
+                Intent.ACTION_SCREEN_OFF ->
+                    LockScreenLauncher.onScreenOff(this@PlaybackService, leaveAfterUnlock = !AppVisibility.wasVisibleRecently())
                 Intent.ACTION_SCREEN_ON -> LockScreenLauncher.onScreenOn(this@PlaybackService)
             }
         }

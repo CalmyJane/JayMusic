@@ -17,6 +17,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxSize
+import com.calmyjane.jaymusic.R
 import com.calmyjane.jaymusic.appContainer
 import com.calmyjane.jaymusic.data.ThemeMode
 import com.calmyjane.jaymusic.playback.LockScreenLauncher
@@ -31,8 +34,8 @@ import com.calmyjane.jaymusic.ui.theme.JayMusicTheme
  * Android's own lock screen media controls are drawn by the system and their size cannot be
  * changed by apps (some manufacturers make them tiny). This activity opens when the app is
  * started, and the [com.calmyjane.jaymusic.playback.PlaybackService] opens it when the screen
- * turns off or the phone is unlocked; it stays after unlocking until the user leaves it (back,
- * library).
+ * turns off. If JayMusic was not on screen before locking, it goes to the background as soon as
+ * the phone is unlocked. Swipe up reveals the library (the normal view) below it.
  */
 class LockScreenActivity : ComponentActivity() {
 
@@ -40,6 +43,12 @@ class LockScreenActivity : ComponentActivity() {
 
     /** Whether the phone is locked; shown in the player (swipe-up action and hint). */
     private var locked by mutableStateOf(false)
+
+    /** Drawn plain black while moving to the background after unlocking (no flash of the UI). */
+    private var hidden by mutableStateOf(false)
+
+    /** Reacts as soon as the keyguard goes away, before the unlock broadcast (Android 13+). */
+    private var keyguardListener: Any? = null
 
     private val unlockReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -49,25 +58,36 @@ class LockScreenActivity : ComponentActivity() {
         }
     }
 
+    /** Opened on the lock screen while JayMusic was not on screen: leave once unlocked. */
+    private val leaveAfterUnlock: Boolean get() = intent.getBooleanExtra(EXTRA_LEAVE, false)
+
     /**
      * After unlocking: JayMusic was not open before the phone was locked, so go to the
-     * background and let the home screen or the previous app come back.
+     * background and let the home screen or the previous app come back. Called from every
+     * unlock signal (whichever comes first) and when the player becomes visible while unlocked
+     * (e.g. it was started late), so it never stays by accident.
      */
     private fun leaveIfNotWanted() {
-        if (!stayAfterUnlock) {
-            stayAfterUnlock = true
-            moveTaskToBack(true)
-        }
+        if (!leaveAfterUnlock) return
+        intent.putExtra(EXTRA_LEAVE, false) // Done; coming back to the app later shows it normally.
+        hidden = true
+        moveTaskToBack(true)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        // The screen turned off again before the phone was unlocked: the player itself was on
+        // screen then, which must not count as "JayMusic was open", so keep leaving after unlock.
+        if (leaveAfterUnlock && getSystemService(KeyguardManager::class.java).isKeyguardLocked) {
+            intent.putExtra(EXTRA_LEAVE, true)
+        }
         setIntent(intent)
     }
 
     override fun onResume() {
         super.onResume()
         locked = getSystemService(KeyguardManager::class.java).isKeyguardLocked
+        if (!locked) leaveIfNotWanted()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -86,23 +106,39 @@ class LockScreenActivity : ComponentActivity() {
             IntentFilter(Intent.ACTION_USER_PRESENT),
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val listener = KeyguardManager.KeyguardLockedStateListener { isLocked ->
+                locked = isLocked
+                if (!isLocked) leaveIfNotWanted()
+            }
+            getSystemService(KeyguardManager::class.java).addKeyguardLockedStateListener(mainExecutor, listener)
+            keyguardListener = listener
+        }
 
         setContent {
             JayMusicTheme(ThemeMode.DARK) {
-                LockScreenPlayer(
-                    container = container,
-                    player = player,
-                    scope = lifecycleScope,
-                    locked = locked,
-                    onOpenLibrary = ::openLibrary,
-                    onUnlock = { unlock(then = null) },
-                )
+                if (hidden) {
+                    androidx.compose.foundation.layout.Box(
+                        androidx.compose.ui.Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black),
+                    )
+                } else {
+                    LockScreenPlayer(
+                        container = container,
+                        player = player,
+                        scope = lifecycleScope,
+                        locked = locked,
+                        onOpenLibrary = { openNormalView(settings = false) },
+                        onOpenSettings = { openNormalView(settings = true) },
+                        onUnlock = { unlock(then = null) },
+                    )
+                }
             }
         }
     }
 
     override fun onStart() {
         super.onStart()
+        hidden = false
         isShowing = true
     }
 
@@ -113,6 +149,11 @@ class LockScreenActivity : ComponentActivity() {
 
     override fun onDestroy() {
         unregisterReceiver(unlockReceiver)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            (keyguardListener as? KeyguardManager.KeyguardLockedStateListener)?.let {
+                getSystemService(KeyguardManager::class.java).removeKeyguardLockedStateListener(it)
+            }
+        }
         player.release()
         super.onDestroy()
     }
@@ -148,13 +189,24 @@ class LockScreenActivity : ComponentActivity() {
         )
     }
 
-    /** Library, playlists and settings: the normal app view (unlocks first if needed). */
-    private fun openLibrary() {
+    /**
+     * Swipe up (library) or the gear (settings): the player slides up and away, revealing the
+     * normal view below it. Unlocks first if needed.
+     */
+    private fun openNormalView(settings: Boolean) {
         unlock {
             // The normal view is usually right below in the same task; if the player was opened
-            // on its own (from the background), start it first.
-            if (isTaskRoot) startActivity(Intent(this, MainActivity::class.java))
+            // on its own (from the background), or settings are wanted, start / update it.
+            if (isTaskRoot || settings) {
+                startActivity(
+                    Intent(this, MainActivity::class.java)
+                        .putExtra(MainActivity.EXTRA_OPEN_SETTINGS, settings)
+                        .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                )
+            }
             finish()
+            @Suppress("DEPRECATION")
+            overridePendingTransition(R.anim.hold, R.anim.player_slide_out_up)
         }
     }
 
@@ -169,20 +221,26 @@ class LockScreenActivity : ComponentActivity() {
         var lastCreatedAt = 0L
             private set
 
-        /**
-         * Whether the player stays after the next unlock; set when the screen turns off, from
-         * whether JayMusic was on screen then.
-         */
-        @Volatile
-        var stayAfterUnlock = true
+        private const val EXTRA_LEAVE = "leave_after_unlock"
 
-        fun intent(context: Context): Intent =
+        /**
+         * @param leaveAfterUnlock opened for the lock screen while JayMusic was not on screen:
+         *   go to the background once the phone is unlocked.
+         * @param animated slide down from the top (swipe down in the library), else no animation.
+         */
+        fun intent(context: Context, leaveAfterUnlock: Boolean = false, animated: Boolean = false): Intent =
             Intent(context, LockScreenActivity::class.java)
+                .putExtra(EXTRA_LEAVE, leaveAfterUnlock)
                 // Same task as the rest of the app (one entry in the recent apps); an open player
                 // is brought to the front instead of opening a second one.
                 .addFlags(
                     Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
-                        Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NO_ANIMATION,
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP,
                 )
+                .apply { if (!animated) addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION) }
+
+        /** Options for [intent] with `animated = true`: the player slides down over the library. */
+        fun slideInOptions(context: Context): Bundle =
+            android.app.ActivityOptions.makeCustomAnimation(context, R.anim.player_slide_in_down, R.anim.hold).toBundle()
     }
 }

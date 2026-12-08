@@ -23,7 +23,11 @@ All notable changes are documented here. The format follows
 - Error report in Settings (last crash or handled error, with copy button) for bug reports.
 - "Never download" per folder (cloud icon in the folder view) and per song (song menu); existing
   copies are deleted, and it can be switched back at any time.
-- "Lock player" button in the bottom navigation opens the lock screen player.
+- Swipe up on the big player reveals the library; pull down at the top of a list brings the
+  player back. The "Lock player" button in the bottom navigation is gone.
+- Gear button in the big player opens the settings.
+- After unlocking, the player hides more reliably (and without a flash) when the app was not
+  open before locking.
 - Big full screen lock screen player, opened via a full screen notification when the screen is
   turned on during playback; setup page with permission checklist, preview and a log of recent
   attempts. Android's own lock screen controls cannot be enlarged by apps.

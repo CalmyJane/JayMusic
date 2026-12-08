@@ -56,7 +56,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
-import androidx.compose.material.icons.filled.LibraryMusic
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Repeat
@@ -117,8 +117,8 @@ import kotlinx.coroutines.launch
  * Lock screen player, modelled on car-mode players (e.g. Spotify's car view): the two most used
  * actions, previous and next, are the largest targets at the top half; the queue sits in the middle
  * like a "now playing" list; play/pause is a wide bar at the bottom with small shuffle/repeat
- * toggles. It is also the app's main screen. Swipe up: unlock when locked, else open the library
- * (also via the library button at the top).
+ * toggles. It is also the app's main screen. Swipe up: unlock when locked, else the player slides
+ * up and reveals the library; the gear at the top opens the settings.
  */
 
 private val Gray = Color(0xFFBDBDBD)
@@ -134,6 +134,7 @@ fun LockScreenPlayer(
     /** Whether the phone is locked right now (changes the swipe-up action and its hint). */
     locked: Boolean,
     onOpenLibrary: () -> Unit,
+    onOpenSettings: () -> Unit,
     onUnlock: () -> Unit,
 ) {
     val state by player.state.collectAsStateWithLifecycle()
@@ -173,8 +174,8 @@ fun LockScreenPlayer(
                     modifier = Modifier.padding(start = 4.dp, end = 14.dp).size(26.dp),
                 )
                 Clock(Modifier.weight(1f))
-                IconButton(onClick = onOpenLibrary, modifier = Modifier.size(52.dp)) {
-                    Icon(Icons.Filled.LibraryMusic, contentDescription = "Library", tint = Color.White, modifier = Modifier.size(28.dp))
+                IconButton(onClick = onOpenSettings, modifier = Modifier.size(52.dp)) {
+                    Icon(Icons.Filled.Settings, contentDescription = "Settings", tint = Gray, modifier = Modifier.size(24.dp))
                 }
                 IconButton(onClick = { track?.let { playlistFor = it } }, enabled = track != null, modifier = Modifier.size(52.dp)) {
                     Icon(Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = "Add to playlist", tint = Color.White, modifier = Modifier.size(28.dp))
