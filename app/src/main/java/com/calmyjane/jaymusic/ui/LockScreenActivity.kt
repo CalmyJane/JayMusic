@@ -48,7 +48,6 @@ class LockScreenActivity : ComponentActivity() {
     private var hidden by mutableStateOf(false)
 
     /** Reacts as soon as the keyguard goes away, before the unlock broadcast (Android 13+). */
-    private var keyguardListener: Any? = null
 
     private val unlockReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -106,14 +105,6 @@ class LockScreenActivity : ComponentActivity() {
             IntentFilter(Intent.ACTION_USER_PRESENT),
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val listener = KeyguardManager.KeyguardLockedStateListener { isLocked ->
-                locked = isLocked
-                if (!isLocked) leaveIfNotWanted()
-            }
-            getSystemService(KeyguardManager::class.java).addKeyguardLockedStateListener(mainExecutor, listener)
-            keyguardListener = listener
-        }
 
         setContent {
             JayMusicTheme(ThemeMode.DARK) {
@@ -147,13 +138,17 @@ class LockScreenActivity : ComponentActivity() {
         super.onStop()
     }
 
+    /** Focus comes back when the keyguard goes away (another unlock signal). */
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && !getSystemService(KeyguardManager::class.java).isKeyguardLocked) {
+            locked = false
+            leaveIfNotWanted()
+        }
+    }
+
     override fun onDestroy() {
         unregisterReceiver(unlockReceiver)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            (keyguardListener as? KeyguardManager.KeyguardLockedStateListener)?.let {
-                getSystemService(KeyguardManager::class.java).removeKeyguardLockedStateListener(it)
-            }
-        }
         player.release()
         super.onDestroy()
     }
