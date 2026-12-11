@@ -145,10 +145,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         combine(library.allTracks, songFilter, container.mediaCache.entries, library.folderRules) { tracks, filter, cache, rules ->
             // The "show" filter applies to the folder view too: folders without matching songs disappear.
             val matching = if (filter.sync == SyncFilter.ALL) tracks else tracks.filter { matchesSync(it, filter.sync, cache, rules) }
-            computeFolderContent(matching, folder)
+            computeFolderContent(matching, folder, filter.sort)
         }.flowOn(Dispatchers.Default)
 
-    private fun computeFolderContent(tracks: List<TrackEntity>, folder: String?): Pair<List<FolderNode>, List<TrackEntity>> {
+    private fun computeFolderContent(
+        tracks: List<TrackEntity>,
+        folder: String?,
+        sort: SongSort,
+    ): Pair<List<FolderNode>, List<TrackEntity>> {
         val roots = settings.value.musicFolders.map(FolderRules::normalize)
         if (folder == null) {
             val nodes = roots.map { root ->
@@ -158,18 +162,47 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return nodes to emptyList()
         }
         val prefix = "$folder/"
-        val children = HashMap<String, Int>()
+        val (songs, children) = splitFolder(tracks.filter { it.path.startsWith(prefix) }, prefix)
+        val nodes = sortedFolders(children, sort)
+            .map { (name, inside) -> FolderNode("$prefix$name", name, 0, inside.size, hasChildren = true) }
+        return nodes to songs.sortedWith(sort.comparator)
+    }
+
+    /** Songs directly in the folder [prefix] and the songs of each sub folder (by name). */
+    private fun splitFolder(tracks: List<TrackEntity>, prefix: String): Pair<List<TrackEntity>, Map<String, List<TrackEntity>>> {
         val songs = mutableListOf<TrackEntity>()
+        val children = HashMap<String, MutableList<TrackEntity>>()
         for (t in tracks) {
-            if (!t.path.startsWith(prefix)) continue
             val rest = t.path.substring(prefix.length)
             val slash = rest.indexOf('/')
-            if (slash < 0) songs += t else children.merge(rest.substring(0, slash), 1, Int::plus)
+            if (slash < 0) songs += t else children.getOrPut(rest.substring(0, slash)) { mutableListOf() } += t
         }
-        val nodes = children.entries
-            .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.key })
-            .map { (name, count) -> FolderNode("$prefix$name", name, 0, count, hasChildren = true) }
-        return nodes to songs.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.path })
+        return songs to children
+    }
+
+    /**
+     * Sub folders in the chosen order: by name, by their newest / oldest song, by the average
+     * rating or the plays of their songs.
+     */
+    private fun sortedFolders(children: Map<String, List<TrackEntity>>, sort: SongSort): List<Pair<String, List<TrackEntity>>> {
+        val byName = compareBy<Pair<String, List<TrackEntity>>, String>(String.CASE_INSENSITIVE_ORDER) { it.first }
+        val order: Comparator<Pair<String, List<TrackEntity>>> = when (sort) {
+            SongSort.TITLE, SongSort.FOLDER, SongSort.ARTIST -> byName
+            SongSort.NEWEST -> compareByDescending<Pair<String, List<TrackEntity>>> { (_, t) -> t.maxOf { it.modified } }.then(byName)
+            SongSort.OLDEST -> compareBy<Pair<String, List<TrackEntity>>> { (_, t) -> t.minOf { it.modified } }.then(byName)
+            SongSort.RATING -> compareByDescending<Pair<String, List<TrackEntity>>> { (_, t) ->
+                t.filter { it.rating > 0 }.map { it.rating }.average().takeIf { !it.isNaN() } ?: 0.0
+            }.then(byName)
+            SongSort.MOST_PLAYED -> compareByDescending<Pair<String, List<TrackEntity>>> { (_, t) -> t.sumOf { it.playCount } }.then(byName)
+        }
+        return children.toList().sortedWith(order)
+    }
+
+    /** All songs below [prefix] in the order the folder view shows them: sub folders first, then the songs. */
+    private fun orderedTracks(tracks: List<TrackEntity>, prefix: String, sort: SongSort): List<TrackEntity> {
+        val (songs, children) = splitFolder(tracks, prefix)
+        return sortedFolders(children, sort).flatMap { (name, inside) -> orderedTracks(inside, "$prefix$name/", sort) } +
+            songs.sortedWith(sort.comparator)
     }
 
     /** All folders as an indented tree, for choosing download exclusions. */
@@ -232,10 +265,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     // Whole folders (including sub folders) and lists of songs
 
-    /** All songs in [folder] and its sub folders, in path order. */
-    fun tracksIn(folder: String): List<TrackEntity> {
+    /**
+     * All songs in [folder] and its sub folders, in the order the folder view shows them (current
+     * sort). With [shownOnly] the "show" filter applies as well.
+     */
+    fun tracksIn(folder: String, shownOnly: Boolean = false): List<TrackEntity> {
         val prefix = folder.trimEnd('/') + "/"
-        return allTracks.value.filter { it.path.startsWith(prefix) }.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.path })
+        val filter = songFilter.value
+        val tracks = allTracks.value.filter {
+            it.path.startsWith(prefix) &&
+                (!shownOnly || matchesSync(it, filter.sync, cacheEntries.value, folderRules.value))
+        }
+        return orderedTracks(tracks, prefix, filter.sort)
     }
 
     fun playNextAll(tracks: List<TrackEntity>, label: String) {

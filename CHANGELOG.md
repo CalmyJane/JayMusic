@@ -7,6 +7,10 @@ All notable changes are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- The folder view follows the sort menu (A–Z, newest / oldest, best rated, most played): sub
+  folders are ordered by name, their newest / oldest song, average rating or plays, songs by the
+  chosen sort. A Play / Shuffle bar on top of each folder plays everything in it in that order;
+  the folder menu's play options use the same order.
 - Ratings sync with DS audio (Audio Station): ratings from the NAS are taken over, ratings given
   in JayMusic are sent to the NAS; the latest change wins. Runs on connect, on library sync and
   a moment after rating a song (Settings › Ratings with DS audio to sync now). Ratings given in

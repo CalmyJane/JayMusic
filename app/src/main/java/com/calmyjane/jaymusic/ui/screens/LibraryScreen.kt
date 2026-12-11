@@ -380,8 +380,11 @@ private fun FolderBrowser(vm: MainViewModel) {
             EmptyHint("Nothing here yet.")
             return@Column
         }
+        // Everything in this folder and below, in the order shown (folders first, then songs).
+        val folderTracks = remember(folder, content) { folder?.let { vm.tracksIn(it, shownOnly = true) }.orEmpty() }
         TrackList(vm, songs, header = {
             Column {
+                if (folder != null) PlayButtons(vm, folderTracks)
                 for (node in folders) {
                     val excludedBy = rules.excludedBy(node.path)
                     Row(
@@ -420,7 +423,7 @@ private fun FolderMenu(vm: MainViewModel, node: FolderNode, onDismiss: () -> Uni
     val playlists by vm.playlists.collectAsState()
     val rules by vm.folderRules.collectAsState()
     val excludedBy = rules.excludedBy(node.path)
-    val tracks = remember(node.path) { vm.tracksIn(node.path) }
+    val tracks = remember(node.path) { vm.tracksIn(node.path, shownOnly = true) }
     FolderActionsSheet(
         name = node.name,
         songCount = tracks.size,
