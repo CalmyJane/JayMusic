@@ -7,6 +7,11 @@ All notable changes are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Select several songs: long-press a song, then tap more (a number shows the order). The bar on
+  top plays them, selects all shown songs, and its ⋮ menu offers shuffle, play next, queue, add
+  to a playlist or a new playlist (in the selected order) and download. The selection stays while
+  you change the search, so songs of several artists from all folders can be collected. With one
+  song selected, ⋮ opens its usual menu (rating etc.); back ends the selection.
 - The folder view follows the sort menu (A–Z, newest / oldest, best rated, most played): sub
   folders are ordered by name, their newest / oldest song, average rating or plays, songs by the
   chosen sort. A Play / Shuffle bar on top of each folder plays everything in it in that order;

@@ -1,6 +1,9 @@
 package com.calmyjane.jaymusic.ui.screens
 
 import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.filled.SelectAll
+import androidx.compose.material.icons.filled.Close
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.automirrored.filled.Sort
@@ -274,7 +277,11 @@ fun PlayButtons(vm: MainViewModel, tracks: List<TrackEntity>) {
     )
 }
 
-/** A list of songs with tap-to-play and a long-press menu. */
+/**
+ * A list of songs with tap-to-play. Long-press starts a selection: tap more songs (the number
+ * shows the order), then play them, queue them or put them into a playlist in that order. The
+ * selection stays while the search text changes, so songs from several searches can be collected.
+ */
 @Composable
 fun TrackList(
     vm: MainViewModel,
@@ -286,29 +293,125 @@ fun TrackList(
     val cache by vm.cacheEntries.collectAsStateWithLifecycle()
     val rules by vm.folderRules.collectAsStateWithLifecycle()
     var menuFor by remember { mutableStateOf<TrackEntity?>(null) }
+    // Paths in the order they were selected.
+    var selected by rememberSaveable { mutableStateOf(listOf<String>()) }
+    var selectionMenu by remember { mutableStateOf(false) }
+    val selecting = selected.isNotEmpty()
 
-    LazyColumn(modifier.fillMaxSize()) {
-        if (header != null) item { header() }
-        itemsIndexed(tracks, key = { _, t -> t.path }) { index, track ->
-            val excludedBy = rules.excludedBy(track.path)
-            TrackRow(
-                track = track,
-                isCurrent = track.path == playerState.currentPath,
-                isDownloaded = cache[track.path]?.complete == true,
-                isExcluded = excludedBy != null,
-                onClick = { vm.play(tracks, index) },
-                onMore = { menuFor = track },
-                onToggleDownload = if (excludedBy == null || excludedBy == track.path) {
-                    { vm.setFolderExcluded(track.path, excludedBy == null); Unit }
-                } else {
-                    null
+    fun toggle(path: String) {
+        selected = if (path in selected) selected - path else selected + path
+    }
+
+    BackHandler(enabled = selecting) { selected = emptyList() }
+
+    Column(modifier.fillMaxSize()) {
+        if (selecting) {
+            SelectionBar(
+                count = selected.size,
+                allSelected = tracks.isNotEmpty() && tracks.all { it.path in selected },
+                onClear = { selected = emptyList() },
+                onSelectAll = {
+                    val chosen = selected.toSet()
+                    selected = selected + tracks.map { it.path }.filter { it !in chosen }
+                },
+                onPlay = {
+                    val index = vm.trackIndex.value
+                    vm.play(selected.mapNotNull { index[it] }, 0)
+                },
+                onMore = {
+                    if (selected.size == 1) {
+                        menuFor = vm.trackIndex.value[selected.first()]
+                    } else {
+                        selectionMenu = true
+                    }
                 },
             )
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        }
+        LazyColumn(Modifier.fillMaxSize()) {
+            if (header != null) item { header() }
+            itemsIndexed(tracks, key = { _, t -> t.path }) { index, track ->
+                val excludedBy = rules.excludedBy(track.path)
+                val number = selected.indexOf(track.path).takeIf { it >= 0 }?.plus(1)
+                TrackRow(
+                    track = track,
+                    isCurrent = track.path == playerState.currentPath,
+                    isDownloaded = cache[track.path]?.complete == true,
+                    isExcluded = excludedBy != null,
+                    onClick = { if (selecting) toggle(track.path) else vm.play(tracks, index) },
+                    onMore = { toggle(track.path) },
+                    onToggleDownload = if (excludedBy == null || excludedBy == track.path) {
+                        { vm.setFolderExcluded(track.path, excludedBy == null); Unit }
+                    } else {
+                        null
+                    },
+                    selectionNumber = number,
+                )
+            }
         }
     }
-    menuFor?.let { selected ->
-        TrackMenu(vm, selected) { menuFor = null }
+    menuFor?.let { chosen ->
+        TrackMenu(vm, chosen) { menuFor = null }
     }
+    if (selectionMenu) {
+        SelectionMenu(vm, selected, onDone = { selected = emptyList() }) { selectionMenu = false }
+    }
+}
+
+/** Shown while songs are selected: count, select all, play, more. */
+@Composable
+private fun SelectionBar(
+    count: Int,
+    allSelected: Boolean,
+    onClear: () -> Unit,
+    onSelectAll: () -> Unit,
+    onPlay: () -> Unit,
+    onMore: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = onClear) { Icon(Icons.Filled.Close, contentDescription = "End selection") }
+        Text("$count selected", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+        if (!allSelected) {
+            IconButton(onClick = onSelectAll) { Icon(Icons.Filled.SelectAll, contentDescription = "Select all shown") }
+        }
+        IconButton(onClick = onPlay) { Icon(Icons.Filled.PlayArrow, contentDescription = "Play selected") }
+        IconButton(onClick = onMore) { Icon(Icons.Filled.MoreVert, contentDescription = "More for selected") }
+    }
+}
+
+/** Menu for several selected songs, in the order they were selected. */
+@Composable
+private fun SelectionMenu(vm: MainViewModel, selected: List<String>, onDone: () -> Unit, onDismiss: () -> Unit) {
+    val playlists by vm.playlists.collectAsState()
+    val tracks = remember(selected) {
+        val index = vm.trackIndex.value
+        selected.mapNotNull { index[it] }
+    }
+    val label = "${tracks.size} songs"
+    FolderActionsSheet(
+        name = label,
+        songCount = tracks.size,
+        excluded = false,
+        excludedByParent = null,
+        playlists = playlists,
+        actions = FolderActions(
+            onPlay = { vm.play(tracks, 0) },
+            onShuffle = {
+                if (!vm.player.state.value.shuffle) vm.toggleShuffle()
+                vm.play(tracks, -1)
+            },
+            onPlayNext = { vm.playNextAll(tracks, label) },
+            onAddToQueue = { vm.addAllToQueue(tracks, label) },
+            onAddToPlaylist = { vm.addAllToPlaylist(it, tracks); onDone() },
+            onCreatePlaylist = { vm.createPlaylistWith(it, tracks); onDone() },
+            onDownloadNow = { vm.downloadNow(tracks, label) },
+            onToggleExcluded = null,
+        ),
+        onDismiss = onDismiss,
+    )
 }
 
 @Composable

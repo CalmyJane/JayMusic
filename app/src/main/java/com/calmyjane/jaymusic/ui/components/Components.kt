@@ -2,6 +2,9 @@ package com.calmyjane.jaymusic.ui.components
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -93,16 +96,33 @@ fun TrackRow(
     onMore: () -> Unit,
     /** Toggles "never download"; null if inherited from a folder (then it is shown, not tappable). */
     onToggleDownload: (() -> Unit)? = null,
+    /** Position in a multi-selection (1, 2, ...), null when not selected. */
+    selectionNumber: Int? = null,
 ) {
+    val selectedBackground = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.12f)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 54.dp)
+            .then(if (selectionNumber != null) Modifier.background(selectedBackground) else Modifier)
             .combinedClickable(onClick = onClick, onLongClick = onMore)
             .padding(start = 16.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (isCurrent) {
+        if (selectionNumber != null) {
+            Box(
+                Modifier.size(26.dp).background(MaterialTheme.colorScheme.onBackground, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    "$selectionNumber",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.background,
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+        } else if (isCurrent) {
             Icon(Icons.Filled.Equalizer, contentDescription = "Playing", modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(12.dp))
         }
